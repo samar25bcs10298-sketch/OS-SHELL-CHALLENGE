@@ -97,7 +97,7 @@ def main():
         if not parts:
             continue
 
-        parts, stdout_file, stdout_mode, stderr_file = get_redirect(parts)
+        parts, stdout_file, stdout_mode, stderr_file, stderr_mode = get_redirect(parts)
         stdout = open(stdout_file, stdout_mode) if stdout_file else None
         stderr = open(stderr_file, "w") if stderr_file else None
 
