@@ -89,6 +89,7 @@ def main():
             continue
 
         parts, stdout_file, stdout_mode, stderr_file = get_redirect(parts)
+        stdout = open(stdout_file, stdout_mode) if stdout_file else None
         stderr = open(stderr_file, "w") if stderr_file else None
 
         try:
