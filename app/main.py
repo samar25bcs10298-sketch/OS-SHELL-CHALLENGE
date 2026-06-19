@@ -83,6 +83,9 @@ def get_redirect(parts):
 
 
 def main():
+    jobs = []  # list of [job_number, pid, command]
+    job_counter = 0
+
     while True:
         sys.stdout.write("$ ")
         sys.stdout.flush()
@@ -91,8 +94,16 @@ def main():
         except EOFError:
             break
 
-        builtin_commands = ["exit", "echo", "type", "pwd", "cd"]
+        builtin_commands = ["exit", "echo", "type", "pwd", "cd", "jobs"]
         parts = parse_args(command)
+
+        if not parts:
+            continue
+
+        # Check for background operator
+        background = parts[-1] == "&"
+        if background:
+            parts = parts[:-1]
 
         if not parts:
             continue
@@ -104,6 +115,16 @@ def main():
         try:
             if parts[0] == "exit":
                 break
+            elif parts[0] == "jobs":
+                # Reap any finished jobs
+                still_running = []
+                for job in jobs:
+                    ret = job[2].poll()
+                    if ret is None:
+                        still_running.append(job)
+                jobs = still_running
+                for job in jobs:
+                    print(f"[{job[0]}] Running    {job[1]}", file=stdout or sys.stdout)
             elif parts[0] == "echo":
                 print(" ".join(parts[1:]), file=stdout or sys.stdout)
             elif parts[0] == "type":
@@ -139,7 +160,13 @@ def main():
                 for directory in path_dirs:
                     full_path = os.path.join(directory, cmd)
                     if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                        subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
+                        if background:
+                            proc = subprocess.Popen([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
+                            job_counter += 1
+                            jobs.append([job_counter, cmd, proc])
+                            print(f"[{job_counter}] {proc.pid}")
+                        else:
+                            subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
                         found = True
                         break
                 if not found:
