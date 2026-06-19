@@ -40,8 +40,9 @@ def parse_args(command):
 
 
 def get_redirect(parts):
-    """Returns (filtered_parts, stdout_file) by scanning for > or 1>"""
+    """Returns (filtered_parts, stdout_file, stderr_file) by scanning for >, 1>, 2>"""
     stdout_file = None
+    stderr_file = None
     filtered = []
     i = 0
     while i < len(parts):
@@ -51,10 +52,16 @@ def get_redirect(parts):
                 i += 2
             else:
                 i += 1
+        elif parts[i] == "2>":
+            if i + 1 < len(parts):
+                stderr_file = parts[i + 1]
+                i += 2
+            else:
+                i += 1
         else:
             filtered.append(parts[i])
             i += 1
-    return filtered, stdout_file
+    return filtered, stdout_file, stderr_file
 
 
 def main():
@@ -72,8 +79,9 @@ def main():
         if not parts:
             continue
 
-        parts, stdout_file = get_redirect(parts)
+        parts, stdout_file, stderr_file = get_redirect(parts)
         stdout = open(stdout_file, "w") if stdout_file else None
+        stderr = open(stderr_file, "w") if stderr_file else None
 
         try:
             if parts[0] == "exit":
@@ -104,7 +112,7 @@ def main():
                 try:
                     os.chdir(target)
                 except FileNotFoundError:
-                    print(f"cd: {target}: No such file or directory")
+                    print(f"cd: {target}: No such file or directory", file=stderr or sys.stderr)
             else:
                 cmd = parts[0]
                 args = parts[1:]
@@ -113,14 +121,16 @@ def main():
                 for directory in path_dirs:
                     full_path = os.path.join(directory, cmd)
                     if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                        subprocess.run([cmd] + args, executable=full_path, stdout=stdout)
+                        subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
                         found = True
                         break
                 if not found:
-                    print(f"{cmd}: command not found")
+                    print(f"{cmd}: command not found", file=stderr or sys.stderr)
         finally:
             if stdout:
                 stdout.close()
+            if stderr:
+                stderr.close()
 
 
 if __name__ == "__main__":
