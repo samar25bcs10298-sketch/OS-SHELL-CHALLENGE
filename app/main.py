@@ -39,6 +39,24 @@ def parse_args(command):
     return args
 
 
+def get_redirect(parts):
+    """Returns (filtered_parts, stdout_file) by scanning for > or 1>"""
+    stdout_file = None
+    filtered = []
+    i = 0
+    while i < len(parts):
+        if parts[i] in (">", "1>"):
+            if i + 1 < len(parts):
+                stdout_file = parts[i + 1]
+                i += 2
+            else:
+                i += 1
+        else:
+            filtered.append(parts[i])
+            i += 1
+    return filtered, stdout_file
+
+
 def main():
     while True:
         sys.stdout.write("$ ")
@@ -54,48 +72,55 @@ def main():
         if not parts:
             continue
 
-        if parts[0] == "exit":
-            break
-        elif parts[0] == "echo":
-            print(" ".join(parts[1:]))
-        elif parts[0] == "type":
-            cmd = parts[1] if len(parts) > 1 else ""
-            if cmd in builtin_commands:
-                print(f"{cmd} is a shell builtin")
+        parts, stdout_file = get_redirect(parts)
+        stdout = open(stdout_file, "w") if stdout_file else None
+
+        try:
+            if parts[0] == "exit":
+                break
+            elif parts[0] == "echo":
+                print(" ".join(parts[1:]), file=stdout or sys.stdout)
+            elif parts[0] == "type":
+                cmd = parts[1] if len(parts) > 1 else ""
+                if cmd in builtin_commands:
+                    print(f"{cmd} is a shell builtin", file=stdout or sys.stdout)
+                else:
+                    path_dirs = os.environ.get("PATH", "").split(":")
+                    found = False
+                    for directory in path_dirs:
+                        full_path = os.path.join(directory, cmd)
+                        if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                            print(f"{cmd} is {full_path}", file=stdout or sys.stdout)
+                            found = True
+                            break
+                    if not found:
+                        print(f"{cmd}: not found", file=stdout or sys.stdout)
+            elif parts[0] == "pwd":
+                print(os.getcwd(), file=stdout or sys.stdout)
+            elif parts[0] == "cd":
+                target = parts[1] if len(parts) > 1 else os.environ.get("HOME", "/")
+                if target == "~":
+                    target = os.environ.get("HOME", "/")
+                try:
+                    os.chdir(target)
+                except FileNotFoundError:
+                    print(f"cd: {target}: No such file or directory")
             else:
+                cmd = parts[0]
+                args = parts[1:]
                 path_dirs = os.environ.get("PATH", "").split(":")
                 found = False
                 for directory in path_dirs:
                     full_path = os.path.join(directory, cmd)
                     if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                        print(f"{cmd} is {full_path}")
+                        subprocess.run([cmd] + args, executable=full_path, stdout=stdout)
                         found = True
                         break
                 if not found:
-                    print(f"{cmd}: not found")
-        elif parts[0] == "pwd":
-            print(os.getcwd())
-        elif parts[0] == "cd":
-            target = parts[1] if len(parts) > 1 else os.environ.get("HOME", "/")
-            if target == "~":
-                target = os.environ.get("HOME", "/")
-            try:
-                os.chdir(target)
-            except FileNotFoundError:
-                print(f"cd: {target}: No such file or directory")
-        else:
-            cmd = parts[0]
-            args = parts[1:]
-            path_dirs = os.environ.get("PATH", "").split(":")
-            found = False
-            for directory in path_dirs:
-                full_path = os.path.join(directory, cmd)
-                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                    subprocess.run([cmd] + args, executable=full_path)
-                    found = True
-                    break
-            if not found:
-                print(f"{cmd}: command not found")
+                    print(f"{cmd}: command not found")
+        finally:
+            if stdout:
+                stdout.close()
 
 
 if __name__ == "__main__":
