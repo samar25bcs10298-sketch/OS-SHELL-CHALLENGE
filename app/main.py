@@ -61,3 +61,25 @@ def main():
         elif parts[0] == "cd":
             target = parts[1] if len(parts) > 1 else os.environ.get("HOME", "/")
             if target == "~":
+                target = os.environ.get("HOME", "/")
+            try:
+                os.chdir(target)
+            except FileNotFoundError:
+                print(f"cd: {target}: No such file or directory")
+        else:
+            cmd = parts[0]
+            args = parts[1:]
+            path_dirs = os.environ.get("PATH", "").split(":")
+            found = False
+            for directory in path_dirs:
+                full_path = os.path.join(directory, cmd)
+                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                    subprocess.run([cmd] + args, executable=full_path)
+                    found = True
+                    break
+            if not found:
+                print(f"{command}: command not found")
+
+
+if __name__ == "__main__":
+    main()
