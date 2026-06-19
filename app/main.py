@@ -10,7 +10,7 @@ def main():
             command = input()
         except EOFError:
             break
-        builtin_commands = ["exit", "echo", "type", "pwd"]
+        builtin_commands = ["exit", "echo", "type", "pwd", "cd"]
         # print(command[:4])
         parts = command.split()
         if command == "exit":
@@ -34,6 +34,14 @@ def main():
                     print(f"{cmd}: not found")
         elif command == "pwd":
             print(os.getcwd())
+        elif parts[0] == "cd":
+            target = parts[1] if len(parts) > 1 else os.environ.get("HOME", "/")
+            if target == "~":
+                target = os.environ.get("HOME", "/")
+            try:
+                os.chdir(target)
+            except FileNotFoundError:
+                print(f"cd: {target}: No such file or directory")
         else:
             cmd = parts[0]
             args = parts[1:]
