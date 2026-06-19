@@ -10,7 +10,7 @@ def main():
             command = input()
         except EOFError:
             break
-        builtin_commands = ["exit", "echo", "type"]
+        builtin_commands = ["exit", "echo", "type", "pwd"]
         # print(command[:4])
         parts = command.split()
         if command == "exit":
@@ -32,6 +32,8 @@ def main():
                         break
                 if not found:
                     print(f"{cmd}: not found")
+        elif command == "pwd":
+            print(os.getcwd())
         else:
             cmd = parts[0]
             args = parts[1:]
