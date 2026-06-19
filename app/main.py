@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 
 def main():
     while True:
@@ -11,6 +12,7 @@ def main():
             break
         builtin_commands = ["exit", "echo", "type"]
         # print(command[:4])
+        parts = command.split()
         if command == "exit":
             break
         elif command[:4] == "echo":
@@ -31,7 +33,18 @@ def main():
                 if not found:
                     print(f"{cmd}: not found")
         else:
-            print(f"{command}: command not found")
+            cmd = parts[0]
+            args = parts[1:]
+            path_dirs = os.environ.get("PATH", "").split(":")
+            found = False
+            for directory in path_dirs:
+                full_path = os.path.join(directory, cmd)
+                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                    subprocess.run([full_path] + args)
+                    found = True
+                    break
+            if not found:
+                print(f"{command}: command not found")
 
 
 if __name__ == "__main__":
