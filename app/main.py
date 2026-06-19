@@ -99,7 +99,7 @@ def main():
 
         parts, stdout_file, stdout_mode, stderr_file, stderr_mode = get_redirect(parts)
         stdout = open(stdout_file, stdout_mode) if stdout_file else None
-        stderr = open(stderr_file, "w") if stderr_file else None
+        stderr = open(stderr_file, stderr_mode) if stderr_file else None
 
         try:
             if parts[0] == "exit":
