@@ -1,3 +1,8 @@
+import sys
+import os
+import subprocess
+
+
 def parse_args(command):
     args = []
     current = ""
@@ -24,3 +29,66 @@ def parse_args(command):
         args.append(current)
 
     return args
+
+
+def main():
+    while True:
+        sys.stdout.write("$ ")
+        sys.stdout.flush()
+        try:
+            command = input()
+        except EOFError:
+            break
+
+        builtin_commands = ["exit", "echo", "type", "pwd", "cd"]
+        parts = parse_args(command)
+
+        if not parts:
+            continue
+
+        if parts[0] == "exit":
+            break
+        elif parts[0] == "echo":
+            print(" ".join(parts[1:]))
+        elif parts[0] == "type":
+            cmd = parts[1] if len(parts) > 1 else ""
+            if cmd in builtin_commands:
+                print(f"{cmd} is a shell builtin")
+            else:
+                path_dirs = os.environ.get("PATH", "").split(":")
+                found = False
+                for directory in path_dirs:
+                    full_path = os.path.join(directory, cmd)
+                    if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                        print(f"{cmd} is {full_path}")
+                        found = True
+                        break
+                if not found:
+                    print(f"{cmd}: not found")
+        elif parts[0] == "pwd":
+            print(os.getcwd())
+        elif parts[0] == "cd":
+            target = parts[1] if len(parts) > 1 else os.environ.get("HOME", "/")
+            if target == "~":
+                target = os.environ.get("HOME", "/")
+            try:
+                os.chdir(target)
+            except FileNotFoundError:
+                print(f"cd: {target}: No such file or directory")
+        else:
+            cmd = parts[0]
+            args = parts[1:]
+            path_dirs = os.environ.get("PATH", "").split(":")
+            found = False
+            for directory in path_dirs:
+                full_path = os.path.join(directory, cmd)
+                if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+                    subprocess.run([cmd] + args, executable=full_path)
+                    found = True
+                    break
+            if not found:
+                print(f"{cmd}: command not found")
+
+
+if __name__ == "__main__":
+    main()
