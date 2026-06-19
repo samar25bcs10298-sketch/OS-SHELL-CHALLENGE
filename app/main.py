@@ -40,15 +40,24 @@ def parse_args(command):
 
 
 def get_redirect(parts):
-    """Returns (filtered_parts, stdout_file, stderr_file) by scanning for >, 1>, 2>"""
+    """Returns (filtered_parts, stdout_file, stdout_mode, stderr_file) by scanning for >, 1>, >>, 1>>, 2>"""
     stdout_file = None
+    stdout_mode = "w"
     stderr_file = None
     filtered = []
     i = 0
     while i < len(parts):
-        if parts[i] in (">", "1>"):
+        if parts[i] in (">>", "1>>"):
             if i + 1 < len(parts):
                 stdout_file = parts[i + 1]
+                stdout_mode = "a"
+                i += 2
+            else:
+                i += 1
+        elif parts[i] in (">", "1>"):
+            if i + 1 < len(parts):
+                stdout_file = parts[i + 1]
+                stdout_mode = "w"
                 i += 2
             else:
                 i += 1
@@ -61,7 +70,7 @@ def get_redirect(parts):
         else:
             filtered.append(parts[i])
             i += 1
-    return filtered, stdout_file, stderr_file
+    return filtered, stdout_file, stdout_mode, stderr_file
 
 
 def main():
