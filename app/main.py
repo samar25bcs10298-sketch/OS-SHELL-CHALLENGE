@@ -12,6 +12,8 @@ def parse_args(command):
 
     for char in command:
         if escaped:
+            if in_double_quote and char not in ('"', '\\'):
+                current += '\\'
             current += char
             escaped = False
         elif char == "\\" and not in_single_quote:
