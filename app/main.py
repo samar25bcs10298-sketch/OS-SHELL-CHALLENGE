@@ -107,9 +107,28 @@ def reap_jobs(jobs):
     return still_running
 
 
-def run_pipeline(pipeline_parts, stdout_out, stderr_out):
-    """Split pipeline_parts on '|', run each command with pipes connecting them."""
-    # Split into individual commands
+def run_builtin_output(cmd_parts, builtin_commands):
+    """Execute a builtin and return its output as a string."""
+    cmd = cmd_parts[0]
+    if cmd == "echo":
+        return " ".join(cmd_parts[1:]) + "\n"
+    elif cmd == "type":
+        name = cmd_parts[1] if len(cmd_parts) > 1 else ""
+        if name in builtin_commands:
+            return f"{name} is a shell builtin\n"
+        else:
+            full_path = find_executable(name)
+            if full_path:
+                return f"{name} is {full_path}\n"
+            else:
+                return f"{name}: not found\n"
+    elif cmd == "pwd":
+        return os.getcwd() + "\n"
+    return ""
+
+
+def run_pipeline(pipeline_parts, stdout_out, stderr_out, builtin_commands):
+    # Split into individual commands on '|'
     commands = []
     current_cmd = []
     for token in pipeline_parts:
@@ -123,38 +142,85 @@ def run_pipeline(pipeline_parts, stdout_out, stderr_out):
         commands.append(current_cmd)
 
     if len(commands) < 2:
-        return False  # Not a pipeline
+        return False
 
     procs = []
-    prev_stdout = None
+    prev_read_fd = None
 
     for i, cmd_parts in enumerate(commands):
         is_last = i == len(commands) - 1
-        exe = find_executable(cmd_parts[0])
-        if not exe:
-            print(f"{cmd_parts[0]}: command not found", file=sys.stderr)
-            return True
 
-        stdin_pipe = prev_stdout
-        if is_last:
-            stdout_pipe = stdout_out
+        # Create pipe for this stage (unless last)
+        if not is_last:
+            r, w = os.pipe()
+
+        stdin_source = prev_read_fd
+
+        if cmd_parts[0] in builtin_commands:
+            pid = os.fork()
+            if pid == 0:
+                # Child: set up stdin
+                if stdin_source is not None:
+                    os.dup2(stdin_source, 0)
+                    os.close(stdin_source)
+                # Set up stdout
+                if not is_last:
+                    os.close(r)
+                    os.dup2(w, 1)
+                    os.close(w)
+                elif stdout_out is not None:
+                    os.dup2(stdout_out.fileno(), 1)
+
+                output = run_builtin_output(cmd_parts, builtin_commands)
+                sys.stdout.write(output)
+                sys.stdout.flush()
+                os._exit(0)
+            else:
+                if stdin_source is not None:
+                    os.close(stdin_source)
+                if not is_last:
+                    os.close(w)
+                    prev_read_fd = r
+                procs.append(('pid', pid))
         else:
-            stdout_pipe = subprocess.PIPE
+            exe = find_executable(cmd_parts[0])
+            if not exe:
+                print(f"{cmd_parts[0]}: command not found", file=sys.stderr)
+                if not is_last:
+                    os.close(r)
+                    os.close(w)
+                return True
 
-        proc = subprocess.Popen(
-            [cmd_parts[0]] + cmd_parts[1:],
-            executable=exe,
-            stdin=stdin_pipe,
-            stdout=stdout_pipe,
-            stderr=stderr_out
-        )
-        if prev_stdout:
-            prev_stdout.close()
-        prev_stdout = proc.stdout
-        procs.append(proc)
+            stdin_pipe = os.fdopen(stdin_source, 'rb') if stdin_source is not None else None
 
-    for proc in procs:
-        proc.wait()
+            if is_last:
+                proc = subprocess.Popen(
+                    [cmd_parts[0]] + cmd_parts[1:],
+                    executable=exe,
+                    stdin=stdin_pipe,
+                    stdout=stdout_out,
+                    stderr=stderr_out
+                )
+            else:
+                proc = subprocess.Popen(
+                    [cmd_parts[0]] + cmd_parts[1:],
+                    executable=exe,
+                    stdin=stdin_pipe,
+                    stdout=w,
+                    stderr=stderr_out
+                )
+                os.close(w)
+                prev_read_fd = r
+
+            if stdin_pipe:
+                stdin_pipe.close()
+            procs.append(('proc', proc))
+
+    for kind, p in procs:
+        if kind == 'pid':
+            os.waitpid(p, 0)
+        else:
+            p.wait()
 
     return True
 
@@ -184,13 +250,12 @@ def main():
         if not parts:
             continue
 
-        # Check for pipeline before redirect parsing
         if "|" in parts:
             parts, stdout_file, stdout_mode, stderr_file, stderr_mode = get_redirect(parts)
             stdout = open(stdout_file, stdout_mode) if stdout_file else None
             stderr = open(stderr_file, stderr_mode) if stderr_file else None
             try:
-                run_pipeline(parts, stdout, stderr)
+                run_pipeline(parts, stdout, stderr, builtin_commands)
             finally:
                 if stdout:
                     stdout.close()
