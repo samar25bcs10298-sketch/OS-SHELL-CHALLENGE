@@ -83,7 +83,7 @@ def get_redirect(parts):
 
 
 def main():
-    jobs = []  # list of [job_number, pid, command]
+    jobs = []  # list of [job_number, full_cmd, proc]
     job_counter = 0
 
     while True:
@@ -116,15 +116,15 @@ def main():
             if parts[0] == "exit":
                 break
             elif parts[0] == "jobs":
-                # Reap any finished jobs
                 still_running = []
                 for job in jobs:
-                    ret = job[2].poll()
-                    if ret is None:
+                    if job[2].poll() is None:
                         still_running.append(job)
                 jobs = still_running
-                for job in jobs:
-                    print(f"[{job[0]}] Running    {job[1]}", file=stdout or sys.stdout)
+                for i, job in enumerate(jobs):
+                    marker = "+" if i == len(jobs) - 1 else "-"
+                    status = f"{'Running':<23}"
+                    print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
             elif parts[0] == "echo":
                 print(" ".join(parts[1:]), file=stdout or sys.stdout)
             elif parts[0] == "type":
@@ -163,7 +163,8 @@ def main():
                         if background:
                             proc = subprocess.Popen([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
                             job_counter += 1
-                            jobs.append([job_counter, cmd, proc])
+                            full_cmd = " ".join([cmd] + args)
+                            jobs.append([job_counter, full_cmd, proc])
                             print(f"[{job_counter}] {proc.pid}")
                         else:
                             subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
