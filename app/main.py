@@ -40,7 +40,6 @@ def parse_args(command):
 
 
 def get_redirect(parts):
-    """Returns (filtered_parts, stdout_file, stdout_mode, stderr_file, stderr_mode)"""
     stdout_file = None
     stdout_mode = "w"
     stderr_file = None
@@ -82,11 +81,30 @@ def get_redirect(parts):
     return filtered, stdout_file, stdout_mode, stderr_file, stderr_mode
 
 
+def reap_jobs(jobs):
+    """Check for finished jobs, print Done lines, return updated jobs list."""
+    finished = [job for job in jobs if job[2].poll() is not None]
+    still_running = [job for job in jobs if job[2].poll() is None]
+    all_jobs = sorted(finished + still_running, key=lambda j: j[0])
+    for i, job in enumerate(all_jobs):
+        if i == len(all_jobs) - 1:
+            marker = "+"
+        elif i == len(all_jobs) - 2:
+            marker = "-"
+        else:
+            marker = " "
+        if job in finished:
+            status = f"{'Done':<23}"
+            print(f"[{job[0]}]{marker}  {status} {job[1]}")
+    return still_running
+
+
 def main():
-    jobs = []  # list of [job_number, full_cmd, proc]
+    jobs = []
     job_counter = 0
 
     while True:
+        jobs = reap_jobs(jobs)
         sys.stdout.write("$ ")
         sys.stdout.flush()
         try:
@@ -100,7 +118,6 @@ def main():
         if not parts:
             continue
 
-        # Check for background operator
         background = parts[-1] == "&"
         if background:
             parts = parts[:-1]
@@ -116,9 +133,9 @@ def main():
             if parts[0] == "exit":
                 break
             elif parts[0] == "jobs":
-                finished = [job for job in jobs if job[2].poll() is not None]
+                jobs = reap_jobs(jobs)
                 still_running = [job for job in jobs if job[2].poll() is None]
-                all_jobs = sorted(finished + still_running, key=lambda j: j[0])
+                all_jobs = sorted(jobs, key=lambda j: j[0])
                 for i, job in enumerate(all_jobs):
                     if i == len(all_jobs) - 1:
                         marker = "+"
@@ -126,12 +143,8 @@ def main():
                         marker = "-"
                     else:
                         marker = " "
-                    if job in finished:
-                        status = f"{'Done':<23}"
-                        print(f"[{job[0]}]{marker}  {status} {job[1]}", file=stdout or sys.stdout)
-                    else:
-                        status = f"{'Running':<23}"
-                        print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
+                    status = f"{'Running':<23}"
+                    print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
                 jobs = still_running
             elif parts[0] == "echo":
                 print(" ".join(parts[1:]), file=stdout or sys.stdout)
