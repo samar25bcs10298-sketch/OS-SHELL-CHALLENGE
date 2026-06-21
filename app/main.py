@@ -118,7 +118,7 @@ def main():
             elif parts[0] == "jobs":
                 finished = [job for job in jobs if job[2].poll() is not None]
                 still_running = [job for job in jobs if job[2].poll() is None]
-                all_jobs = finished + still_running
+                all_jobs = sorted(finished + still_running, key=lambda j: j[0])
                 for i, job in enumerate(all_jobs):
                     if i == len(all_jobs) - 1:
                         marker = "+"
