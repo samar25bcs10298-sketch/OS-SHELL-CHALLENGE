@@ -81,8 +81,16 @@ def get_redirect(parts):
     return filtered, stdout_file, stdout_mode, stderr_file, stderr_mode
 
 
+def find_executable(cmd):
+    path_dirs = os.environ.get("PATH", "").split(":")
+    for directory in path_dirs:
+        full_path = os.path.join(directory, cmd)
+        if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
+            return full_path
+    return None
+
+
 def reap_jobs(jobs):
-    """Check for finished jobs, print Done lines, return updated jobs list."""
     finished = [job for job in jobs if job[2].poll() is not None]
     still_running = [job for job in jobs if job[2].poll() is None]
     all_jobs = sorted(finished + still_running, key=lambda j: j[0])
@@ -99,9 +107,60 @@ def reap_jobs(jobs):
     return still_running
 
 
+def run_pipeline(pipeline_parts, stdout_out, stderr_out):
+    """Split pipeline_parts on '|', run each command with pipes connecting them."""
+    # Split into individual commands
+    commands = []
+    current_cmd = []
+    for token in pipeline_parts:
+        if token == "|":
+            if current_cmd:
+                commands.append(current_cmd)
+                current_cmd = []
+        else:
+            current_cmd.append(token)
+    if current_cmd:
+        commands.append(current_cmd)
+
+    if len(commands) < 2:
+        return False  # Not a pipeline
+
+    procs = []
+    prev_stdout = None
+
+    for i, cmd_parts in enumerate(commands):
+        is_last = i == len(commands) - 1
+        exe = find_executable(cmd_parts[0])
+        if not exe:
+            print(f"{cmd_parts[0]}: command not found", file=sys.stderr)
+            return True
+
+        stdin_pipe = prev_stdout
+        if is_last:
+            stdout_pipe = stdout_out
+        else:
+            stdout_pipe = subprocess.PIPE
+
+        proc = subprocess.Popen(
+            [cmd_parts[0]] + cmd_parts[1:],
+            executable=exe,
+            stdin=stdin_pipe,
+            stdout=stdout_pipe,
+            stderr=stderr_out
+        )
+        if prev_stdout:
+            prev_stdout.close()
+        prev_stdout = proc.stdout
+        procs.append(proc)
+
+    for proc in procs:
+        proc.wait()
+
+    return True
+
+
 def main():
     jobs = []
-    job_counter = 0
 
     while True:
         jobs = reap_jobs(jobs)
@@ -123,6 +182,20 @@ def main():
             parts = parts[:-1]
 
         if not parts:
+            continue
+
+        # Check for pipeline before redirect parsing
+        if "|" in parts:
+            parts, stdout_file, stdout_mode, stderr_file, stderr_mode = get_redirect(parts)
+            stdout = open(stdout_file, stdout_mode) if stdout_file else None
+            stderr = open(stderr_file, stderr_mode) if stderr_file else None
+            try:
+                run_pipeline(parts, stdout, stderr)
+            finally:
+                if stdout:
+                    stdout.close()
+                if stderr:
+                    stderr.close()
             continue
 
         parts, stdout_file, stdout_mode, stderr_file, stderr_mode = get_redirect(parts)
@@ -157,15 +230,10 @@ def main():
                 if cmd in builtin_commands:
                     print(f"{cmd} is a shell builtin", file=stdout or sys.stdout)
                 else:
-                    path_dirs = os.environ.get("PATH", "").split(":")
-                    found = False
-                    for directory in path_dirs:
-                        full_path = os.path.join(directory, cmd)
-                        if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                            print(f"{cmd} is {full_path}", file=stdout or sys.stdout)
-                            found = True
-                            break
-                    if not found:
+                    full_path = find_executable(cmd)
+                    if full_path:
+                        print(f"{cmd} is {full_path}", file=stdout or sys.stdout)
+                    else:
                         print(f"{cmd}: not found", file=stdout or sys.stdout)
             elif parts[0] == "pwd":
                 print(os.getcwd(), file=stdout or sys.stdout)
@@ -180,22 +248,17 @@ def main():
             else:
                 cmd = parts[0]
                 args = parts[1:]
-                path_dirs = os.environ.get("PATH", "").split(":")
-                found = False
-                for directory in path_dirs:
-                    full_path = os.path.join(directory, cmd)
-                    if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
-                        if background:
-                            proc = subprocess.Popen([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
-                            job_counter = (max(j[0] for j in jobs) + 1) if jobs else 1
-                            full_cmd = " ".join([cmd] + args)
-                            jobs.append([job_counter, full_cmd, proc])
-                            print(f"[{job_counter}] {proc.pid}")
-                        else:
-                            subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
-                        found = True
-                        break
-                if not found:
+                full_path = find_executable(cmd)
+                if full_path:
+                    if background:
+                        proc = subprocess.Popen([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
+                        job_num = (max(j[0] for j in jobs) + 1) if jobs else 1
+                        full_cmd = " ".join([cmd] + args)
+                        jobs.append([job_num, full_cmd, proc])
+                        print(f"[{job_num}] {proc.pid}")
+                    else:
+                        subprocess.run([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
+                else:
                     print(f"{cmd}: command not found", file=stderr or sys.stderr)
         finally:
             if stdout:
