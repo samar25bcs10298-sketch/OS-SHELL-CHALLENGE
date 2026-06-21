@@ -187,7 +187,7 @@ def main():
                     if os.path.isfile(full_path) and os.access(full_path, os.X_OK):
                         if background:
                             proc = subprocess.Popen([cmd] + args, executable=full_path, stdout=stdout, stderr=stderr)
-                            job_counter += 1
+                            job_counter = (max(j[0] for j in jobs) + 1) if jobs else 1
                             full_cmd = " ".join([cmd] + args)
                             jobs.append([job_counter, full_cmd, proc])
                             print(f"[{job_counter}] {proc.pid}")
