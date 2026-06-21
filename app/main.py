@@ -116,20 +116,23 @@ def main():
             if parts[0] == "exit":
                 break
             elif parts[0] == "jobs":
-                still_running = []
-                for job in jobs:
-                    if job[2].poll() is None:
-                        still_running.append(job)
-                jobs = still_running
-                for i, job in enumerate(jobs):
-                    if i == len(jobs) - 1:
+                finished = [job for job in jobs if job[2].poll() is not None]
+                still_running = [job for job in jobs if job[2].poll() is None]
+                all_jobs = finished + still_running
+                for i, job in enumerate(all_jobs):
+                    if i == len(all_jobs) - 1:
                         marker = "+"
-                    elif i == len(jobs) - 2:
+                    elif i == len(all_jobs) - 2:
                         marker = "-"
                     else:
                         marker = " "
-                    status = f"{'Running':<23}"
-                    print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
+                    if job in finished:
+                        status = f"{'Done':<23}"
+                        print(f"[{job[0]}]{marker}  {status} {job[1]}", file=stdout or sys.stdout)
+                    else:
+                        status = f"{'Running':<23}"
+                        print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
+                jobs = still_running
             elif parts[0] == "echo":
                 print(" ".join(parts[1:]), file=stdout or sys.stdout)
             elif parts[0] == "type":
