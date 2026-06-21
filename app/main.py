@@ -122,7 +122,12 @@ def main():
                         still_running.append(job)
                 jobs = still_running
                 for i, job in enumerate(jobs):
-                    marker = "+" if i == len(jobs) - 1 else "-"
+                    if i == len(jobs) - 1:
+                        marker = "+"
+                    elif i == len(jobs) - 2:
+                        marker = "-"
+                    else:
+                        marker = " "
                     status = f"{'Running':<23}"
                     print(f"[{job[0]}]{marker}  {status} {job[1]} &", file=stdout or sys.stdout)
             elif parts[0] == "echo":
